@@ -1,16 +1,37 @@
-name: discord-send
+name: Periksa bot Discord
+
 on:
-  schedule:
-    - cron: "*/5 * * * *"
+  push:
+    branches: [main]
+    paths: [send.py, requirements.txt, .github/workflows/discord.yml]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
-  send:
+  test:
     runs-on: ubuntu-latest
+    timeout-minutes: 4
     steps:
-      - uses: actions/checkout@v4
-      - env:
-          DISCORD_TOKEN: ${{ secrets.DISCORD_TOKEN }}
-          CHANNEL_ID: ${{ secrets.CHANNEL_ID }}
-          MESSAGE: ${{ secrets.MESSAGE }}
-        run: python3 send.py
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Siapkan discord.py
+        run: |
+          python3 -m venv .venv
+          .venv/bin/python -m pip install -r requirements.txt
+      - name: Periksa perintah tanpa login atau mengirim pesan
+        run: |
+          .venv/bin/python - <<'PY'
+          import os
+          import runpy
+          from unittest.mock import patch
+          import discord
+
+          with patch.dict(os.environ, {"BOT_TOKEN": "offline-test"}), patch.object(discord.Client, "run") as login:
+              bot = runpy.run_path("send.py")
+              login.assert_called_once_with("offline-test")
+              assert {"set", "show"} <= {c.name for c in bot["tree"].get_commands()}
+              assert not bot["ticker"].is_running()
+          PY
